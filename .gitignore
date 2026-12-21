@@ -29,6 +29,7 @@ logs/
 *.db-*
 *.jsonl
 *.csv
+processing_status_KG.json
 *.xlsx
 *.xls
 *.docx

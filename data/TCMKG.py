@@ -1,21 +1,19 @@
 import time
 import re
 import json
-from openai import OpenAI
+import requests
 import os
 import csv
 import traceback
 from dotenv import load_dotenv
 load_dotenv()
 
-KIMI_API_KEY = os.getenv("MOONSHOT_API_KEY")
-KIMI_BASE_URL = "https://api.moonshot.cn/v1"
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
-DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-
-CURRENT_API_KEY = KIMI_API_KEY
-CURRENT_BASE_URL = KIMI_BASE_URL
-CURRENT_MODEL_NAME = "moonshot-v1-32k"
+DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
+DEEPSEEK_URL = (
+    DEEPSEEK_BASE_URL if DEEPSEEK_BASE_URL.endswith("/chat/completions")
+    else f"{DEEPSEEK_BASE_URL}/chat/completions"
+)
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_REVIEWER_MODEL") or os.getenv("DEEPSEEK_MODEL") or "deepseek-flash"
 
 BASE_BOOKS_DIR = "data/src/classicals"
 OUTPUT_CSV_FILE = "tcm_KG.csv"
@@ -26,17 +24,11 @@ API_CALL_DELAY = int(os.getenv("API_CALL_DELAY", "30"))
 RETRY_DELAY = int(os.getenv("RETRY_DELAY", "15"))
 
 def get_llm_client():
-    global CURRENT_API_KEY
-    if not CURRENT_API_KEY or "your-" in CURRENT_API_KEY:
-        print("Attempting to load API key from environment variables within get_llm_client...")
-        if "moonshot" in CURRENT_MODEL_NAME.lower() or "kimi" in CURRENT_MODEL_NAME.lower():
-            CURRENT_API_KEY = os.getenv("MOONSHOT_API_KEY")
-        elif "deepseek" in CURRENT_MODEL_NAME.lower():
-            CURRENT_API_KEY = os.getenv("DEEPSEEK_API_KEY")
-
-    if not CURRENT_API_KEY or "your-" in CURRENT_API_KEY or CURRENT_API_KEY is None:
-         raise ValueError(f"请为 {CURRENT_MODEL_NAME} 设置有效的API Key (MOONSHOT_API_KEY 或 DEEPSEEK_API_KEY 环境变量)")
-    client = OpenAI(api_key=CURRENT_API_KEY, base_url=CURRENT_BASE_URL)
+    api_key = os.getenv("DEEPSEEK_API_KEY")
+    if not api_key or "your-" in api_key:
+        raise ValueError("请设置有效的 DEEPSEEK_API_KEY。")
+    client = requests.Session()
+    client.headers["Authorization"] = f"Bearer {api_key}"
     return client
 
 def clean_text_for_llm(text):
@@ -74,7 +66,7 @@ def create_triple_extraction_prompt_v2(text_chunk, book_name, chapter_name, book
 {', '.join(desired_relations_chinese)}
 
 输出格式要求：
-请以JSON数组的格式返回提取到的三元组列表。数组中的每个元素都是一个JSON对象，包含以下三个键：
+请返回一个JSON对象，其 "triples" 字段为三元组数组。数组中的每个元素都是一个JSON对象，包含以下三个键：
 - "subject": 字符串，表示三元组的主语。
 - "predicate": 字符串，表示三元组的关系，【必须是上述指定关系之一】。
 - "object": 字符串，表示三元组的客体。
@@ -95,8 +87,8 @@ def create_triple_extraction_prompt_v2(text_chunk, book_name, chapter_name, book
 输入文本示例（假设当前处理《金匮要略》的“妇人产后病脉证并治第二十一”章节中的一段）：
 「产后腹中痛，法当TARGETTING痛，不满五十日，病名产后腹痛。六七日不解，宜服当归生姜羊肉汤。若转筋者，加附子。若痛不止，休作羊肉汤，宜服当归芍药散。」
 
-期望输出JSON数组示例（严格使用指定关系）：
-[
+期望输出JSON对象示例（严格使用指定关系）：
+{{"triples": [
     {{"subject": "产后腹中痛", "predicate": "表现症状", "object": "TARGETTING痛"}},
     {{"subject": "产后腹中痛", "predicate": "属于范畴", "object": "产后病"}},
     {{"subject": "产后腹中痛（不满五十日）", "predicate": "治疗疾病", "object": "当归生姜羊肉汤"}},
@@ -108,13 +100,13 @@ def create_triple_extraction_prompt_v2(text_chunk, book_name, chapter_name, book
     {{"subject": "产后腹中痛（痛不止，不宜羊肉汤）", "predicate": "治疗疾病", "object": "当归芍药散"}},
     {{"subject": "《金匮要略》", "predicate": "包含章节", "object": "妇人产后病脉证并治第二十一"}},
     {{"subject": "妇人产后病脉证并治第二十一", "predicate": "属于书籍", "object": "《金匮要略》"}}
-]
+]}}
 ---
 现在，请根据以下文本内容提取三元组：
 章节原文片段：
 {text_chunk}
 ---
-请仅返回包含三元组列表的JSON数组，不要包含任何其他解释性文字或Markdown标记。
+请仅返回包含 "triples" 数组的JSON对象，不要包含其他解释性文字或Markdown标记。
     """
     return system_prompt
 
@@ -126,14 +118,23 @@ def extract_triples_with_llm_v2(client, text_chunk, book_name, chapter_name, boo
     for attempt in range(max_retries):
         try:
             print(f"      LLM API call for chunk (attempt {attempt + 1}/{max_retries})...")
-            completion = client.chat.completions.create(
-                model=CURRENT_MODEL_NAME,
-                messages=[{"role": "system", "content": system_prompt_content}],
-                temperature=0.0,
-                max_tokens=min(int(CHUNK_SIZE_THRESHOLD * 2), 8000),
-                response_format={"type": "json_object"},
+            response = client.post(
+                DEEPSEEK_URL,
+                json={
+                    "model": DEEPSEEK_MODEL,
+                    "messages": [{"role": "user", "content": system_prompt_content}],
+                    "thinking": {"type": "disabled"},
+                    "temperature": 0.0,
+                    "max_tokens": min(int(CHUNK_SIZE_THRESHOLD * 2), 8000),
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=120,
             )
-            response_content = completion.choices[0].message.content
+            response.raise_for_status()
+            choice = response.json()["choices"][0]
+            if choice.get("finish_reason") != "stop":
+                raise ValueError("DeepSeek extraction did not finish normally.")
+            response_content = choice["message"].get("content") or ""
             clean_response = re.sub(r"^```json\s*|\s*```$", "", response_content, flags=re.MULTILINE).strip()
             extracted_data = json.loads(clean_response)
 
@@ -141,12 +142,10 @@ def extract_triples_with_llm_v2(client, text_chunk, book_name, chapter_name, boo
             data_list_to_process = []
             if isinstance(extracted_data, list):
                 data_list_to_process = extracted_data
-            elif isinstance(extracted_data, dict) and isinstance(list(extracted_data.values())[0], list):
-                 data_list_to_process = list(extracted_data.values())[0]
+            elif isinstance(extracted_data, dict) and isinstance(extracted_data.get("triples"), list):
+                data_list_to_process = extracted_data["triples"]
             else:
-                print(f"      Error: LLM response is not a list or a dict containing a list. Type: {type(extracted_data)}")
-                print(f"      LLM raw response (cleaned): {clean_response[:500]}")
-                return []
+                raise ValueError("DeepSeek response did not contain a triples array.")
 
             for item in data_list_to_process:
                 if isinstance(item, dict) and "subject" in item and "predicate" in item and "object" in item:
@@ -170,7 +169,7 @@ def extract_triples_with_llm_v2(client, text_chunk, book_name, chapter_name, boo
             time.sleep(RETRY_DELAY)
         else:
             print(f"      Max retries reached. Failed to extract for this chunk.")
-    return []
+    raise RuntimeError("DeepSeek extraction failed after retries. The current chunk can be resumed.")
 
 def load_status():
     if os.path.exists(STATUS_FILE):
@@ -428,6 +427,7 @@ def main():
         traceback.print_exc()
         save_status(status)
         print("Status saved due to error. Exiting.")
+        raise
     finally:
         print(f"\n\nProcessing session finished.")
         print(f"Total books processed or attempted in this run: {processed_in_this_run_count}")

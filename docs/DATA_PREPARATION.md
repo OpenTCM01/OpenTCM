@@ -4,6 +4,18 @@ This public repository provides index builders and application code. Source corp
 
 ## Classical passages
 
+### Extract triples from your own classical texts
+
+Install `requirements.txt`, then set `DEEPSEEK_API_KEY` in your local `.env`. Both the web app and this extractor default to `deepseek-flash`, the official API ID for [DeepSeek V4.1 Flash 1214](https://api-docs.deepseek.com/zh-cn/news/news261214/).
+
+Place UTF-8 `.txt` files directly in `data/src/classicals/` and run the command below from the repository root. Use only texts you are permitted to send to the DeepSeek API.
+
+```bash
+python data/TCMKG.py
+```
+
+The script appends triples and their book/chapter labels to `tcm_KG.csv` and stores progress in `processing_status_KG.json`. Use a fresh pair of output and progress files for a separate experiment. This CSV is the extraction output. The SQLite index builder below takes paragraph-level JSONL as input.
+
 The default classical builder reads two JSONL inputs:
 
 | File | Purpose |

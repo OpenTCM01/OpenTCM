@@ -85,7 +85,7 @@ The paper describes the original research system using **68 gynecological books*
 
 *Overview of the paper's original OpenTCM system, from [Fig. 1 in the public paper](https://arxiv.org/html/2504.20118v4#S2.F1). The current web app's additional features are described separately above.*
 
-For the original application code, see the [paper-era repository snapshot](https://github.com/OpenTCM01/OpenTCM/tree/fbba8f7315b61a9b8e9bab8890686d338d3cd8e0). The legacy `data/TCMKG.py` extraction script is retained for reference; it additionally requires the `openai` package and its own permitted source texts.
+For the original application code, see the [paper-era repository snapshot](https://github.com/OpenTCM01/OpenTCM/tree/fbba8f7315b61a9b8e9bab8890686d338d3cd8e0). To extract triples from your own corpus, follow the [classical-text extraction instructions](docs/DATA_PREPARATION.md#extract-triples-from-your-own-classical-texts).
 
 ### 📰 In the News
 
@@ -208,6 +208,8 @@ OpenTCM/
 
 ## 🤝 Feedback
 
+The [MIT License](LICENSE) applies to the OpenTCM source code and associated project documentation, including `data/TCMKG.py`. Source corpora, extracted data and indexes, and third-party materials are subject to their respective terms.
+
 Use [GitHub Issues](https://github.com/OpenTCM01/OpenTCM/issues) for reproducible bugs and feature suggestions. Include the question, chosen language/mode, and software version; remove API keys, patient details, passwords, and private source material before posting.
 
 ## 🇨🇳 中文说明
@@ -217,6 +219,7 @@ OpenTCM 是基于知识图谱与大语言模型的中医智能问答平台，支
 - 🌐 **使用网页版：** [open-tcm.com](https://open-tcm.com/)，专家测试访问凭证需单独获取。
 - 🛠️ **本地运行：** 安装依赖，复制 `.env.example` 为 `.env`，设置自己的 API Key、登录密码和会话密钥，准备知识库后运行 `python app.py`，在本机打开 `http://127.0.0.1:8000/`。参见[本地部署指南](docs/DEPLOYMENT.md)，公开仓库仅提供本地运行说明。
 - 📚 **数据说明：** 完整古籍库、文献 PDF、检索数据库和专家对话记录不随本次公开代码更新上传。
+- **代码许可：** [MIT](LICENSE) 涵盖项目代码和文档，包括三元组抽取脚本 `data/TCMKG.py`。原始语料、抽取数据、索引和第三方材料各自适用其权利条款。
 - 📄 **研究成果：** [arXiv 论文](https://arxiv.org/abs/2504.20118)；[Rest of World 报道](https://restofworld.org/2026/traditional-chinese-medicine-ai-china/)。
 
 OpenTCM provides literature-based information for research, education, and expert reference. Generated answers require verification and do not replace an individual clinical assessment.

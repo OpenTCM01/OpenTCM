@@ -20,7 +20,7 @@ DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL = (
     os.getenv("DEEPSEEK_REVIEWER_MODEL")
     or os.getenv("DEEPSEEK_MODEL")
-    or "deepseek-v4-pro"
+    or "deepseek-flash"
 )
 
 DEFAULT_KG_DB = os.getenv("OPENTCM_KG_DB", os.path.join("data", "opentcm_kg.sqlite"))
@@ -459,6 +459,7 @@ class DeepSeekClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": False,
+            "thinking": {"type": "disabled"},
         }
         try:
             response = requests.post(
@@ -478,6 +479,7 @@ class DeepSeekClient:
         messages: List[Dict[str, str]],
         temperature: float = 0.2,
         max_tokens: int = 3600,
+        thinking: bool = False,
     ) -> Iterator[str]:
         if not self.configured:
             yield "API Key未配置或无效。"
@@ -489,6 +491,7 @@ class DeepSeekClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": True,
+            "thinking": {"type": "enabled" if thinking else "disabled"},
         }
         try:
             with requests.post(
@@ -1784,7 +1787,7 @@ JSON 字段：
 12. 若证据不足，请明确指出“古籍或现代文献检索证据有限”，再给出审慎解释。
 13. 不要自行添加临床安全提醒；系统会在最终回答后固定追加安全提醒。
 """
-            max_tokens = 5200
+            max_tokens = 32768
         yield from self.llm.stream(
             [
                 {"role": "system", "content": system_prompt},
@@ -1792,6 +1795,7 @@ JSON 字段：
             ],
             temperature=0.15,
             max_tokens=max_tokens,
+            thinking=answer_mode == "deep",
         )
 
     # Backward-compatible wrappers for older callers.
